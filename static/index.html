@@ -1,8 +1,134 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StudyPulse</title><style>
-*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#f0f5f6;color:#16343a}header{background:#133c45;color:white;padding:34px 6vw}header h1{margin:0;font-size:36px}header p{color:#c7e4e3}main{max-width:900px;margin:28px auto;padding:0 20px}.card{background:white;padding:24px;border:1px solid #d6e5e5;border-radius:18px;margin-bottom:18px;box-shadow:0 9px 30px #123c4510}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#f9fbfb;border-radius:12px;padding:15px;color:#256364}.stat strong{display:block;font-size:31px;color:#143b43}.frm{display:flex;gap:8px;flex-wrap:wrap}label{display:flex;flex-direction:column;font-size:13px;font-weight:600;flex:1;min-width:145px}input,button,select{border:1px solid #b7d3d3;padding:12px;border-radius:8px;font:inherit}button{background:#056f70;color:white;cursor:pointer;border:0}button.delete{background:#eaeff0;color:#93423e}li{display:flex;align-items:center;gap:12px;padding:16px 0;border-bottom:1px solid #e4eded}li div{flex:1}li .tag{font-size:12px;background:#d5ece9;border-radius:5px;padding:4px 8px;margin:5px}.high{color:#ad482c!important}li.done strong{text-decoration:line-through;color:#78939b}small{color:#56787e}#error{color:#b32c20}ul{padding:0;list-style:none}progress{width:100%;height:16px;accent-color:#0b8b81}footer{font-size:13px;color:#56787e;padding:10px}
-</style></head><body><header><h1>StudyPulse</h1><p>Plan your work. Track your progress. Learn from your own data.</p></header><main><div class="card"><div class="stats"><div class="stat">Tasks<strong id="total">0</strong></div><div class="stat">Completed<strong id="completed">0</strong></div><div class="stat">Pending<strong id="pending">0</strong></div></div><progress id="progress" value="0" max="1"></progress></div><div class="card"><h2>Add task</h2><form id="form" class="frm"><label>Task<input id="title" maxlength="120" placeholder="Revise arrays" required></label><label>Subject<input id="subject" maxlength="60" placeholder="DSA" required></label><label>Due date<input id="due" type="date"></label><label>Priority<select id="priority"><option>Normal</option><option>High</option><option>Low</option></select></label><button>Add</button></form><p id="error" role="alert"></p></div><div class="card"><h2>Your plan</h2><div class="frm"><label>Search<input id="search" placeholder="Task or subject"></label><label>Filter<select id="filter"><option value="all">All</option><option value="pending">Pending</option><option value="done">Complete</option><option value="overdue">Overdue</option></select></label><a href="/api/export">Export CSV</a></div><ul id="tasks"></ul></div><footer>Educational local prototype • no sign-in, no real student records required.</footer></main>
-<script>
-const $=id=>document.getElementById(id);async function call(path,opt){const r=await fetch(path,opt);const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j}
-async function load(){try{const tasks=await call('/api/tasks');$('total').textContent=tasks.length;const done=tasks.filter(t=>t.done).length;$('completed').textContent=done;$('pending').textContent=tasks.length-done;$('progress').max=Math.max(1,tasks.length);$('progress').value=done;$('tasks').replaceChildren();for(const task of tasks.filter(t=>{const f=$('filter').value,q=$('search').value.toLowerCase(),today=new Date().toISOString().slice(0,10);return (t.title+' '+t.subject).toLowerCase().includes(q)&&(f==='all'||f==='done'&&t.done||f==='pending'&&!t.done||f==='overdue'&&!t.done&&t.due&&t.due<today)})){const row=document.createElement('li');row.className=task.done?'done':'';const box=document.createElement('input');box.type='checkbox';box.checked=!!task.done;box.setAttribute('aria-label','Mark '+task.title+' complete');box.onchange=async()=>{try{await call('/api/tasks/'+task.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:box.checked})});load()}catch(e){$('error').textContent=e.message}};const info=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('small');title.textContent=task.title;detail.textContent=task.subject+(task.due?' • Due '+task.due:'');const tag=document.createElement('span');tag.className='tag '+(task.priority==='High'?'high':'');tag.textContent=task.priority;info.append(title,tag,document.createElement('br'),detail);const del=document.createElement('button');del.type='button';del.textContent='Remove';del.className='delete';del.onclick=async()=>{await call('/api/tasks/'+task.id,{method:'DELETE'});load()};row.append(box,info,del);$('tasks').append(row)}}catch(e){$('error').textContent=e.message}}
-$('form').onsubmit=async e=>{e.preventDefault();$('error').textContent='';try{await call('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:$('title').value,subject:$('subject').value,due:$('due').value,priority:$('priority').value})});e.target.reset();load()}catch(e){$('error').textContent=e.message}};$('search').oninput=load;$('filter').onchange=load;load()
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#153a39">
+  <title>StudyPulse — Plan with purpose</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <aside class="sidebar">
+    <div class="brand" aria-label="StudyPulse">
+      <div class="mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M5 18h6l3-8 6 16 4-8h7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <strong>Study<span>Pulse</span><small>YOUR STUDY WORKSPACE</small></strong>
+    </div>
+    <nav aria-label="Workspace">
+      <span class="nav-title">WORKSPACE</span>
+      <button class="nav-button active" data-view="dashboard" aria-current="page"><span aria-hidden="true">▦</span> Overview</button>
+      <button class="nav-button" data-view="planner"><span aria-hidden="true">☷</span> Task planner <b id="nav-pending">0</b></button>
+      <button class="nav-button" data-view="sessions"><span aria-hidden="true">◷</span> Study sessions</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="privacy"><span class="dot"></span><span><strong>Local workspace</strong><small>Stored on this computer</small></span></div>
+      <p>Small steps.<br><strong>Compounding progress.</strong></p>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header class="topbar">
+      <div><div class="breadcrumb"><span>Workspace</span><span aria-hidden="true"> / </span><strong id="breadcrumb">Overview</strong></div><p id="today-label" class="date-label">Loading your workspace…</p></div>
+      <div class="top-actions"><button class="button secondary" id="log-session-top">+ Log study</button><button class="button primary" id="add-task-top">+ New task</button></div>
+    </header>
+    <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+    <div class="error" id="error" role="alert" hidden></div>
+
+    <section class="view" id="dashboard" aria-labelledby="dashboard-title">
+      <div class="hero">
+        <div><span class="eyebrow">YOUR LEARNING JOURNEY</span><h1 id="dashboard-title">Make today's work count.</h1><p>Turn a busy week into a clear plan. Set a task, focus on the work, then see where your time went.</p></div>
+        <div class="hero-side"><span class="eyebrow">COMPLETION</span><strong id="completion-rate">0%</strong><progress id="progress" max="1" value="0" aria-label="Task completion"></progress><small id="completion-detail">No tasks yet</small></div>
+      </div>
+      <div class="section-heading"><div><h2>Today's snapshot</h2><p class="muted">Your planner, focus time and overdue work.</p></div><label class="inline-label">Activity range<select id="range"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label></div>
+      <div class="stat-grid">
+        <article class="stat-card"><span class="stat-icon blue" aria-hidden="true">☷</span><p>Open tasks</p><strong id="pending-metric">—</strong><small id="estimate-metric">Planned time</small></article>
+        <article class="stat-card"><span class="stat-icon green" aria-hidden="true">✓</span><p>Completed</p><strong id="completed-metric">—</strong><small id="completed-sub">All tasks</small></article>
+        <article class="stat-card"><span class="stat-icon orange" aria-hidden="true">!</span><p>Past due</p><strong id="overdue-metric">—</strong><small>Needs your attention</small></article>
+        <article class="stat-card"><span class="stat-icon violet" aria-hidden="true">◷</span><p>Study time</p><strong id="time-metric">—</strong><small id="streak-metric">Activity streak</small></article>
+      </div>
+      <div class="analytics-grid">
+        <article class="card chart-card">
+          <div class="card-heading"><div><span class="eyebrow dark">FOCUS ANALYTICS</span><h2>Study activity</h2><p class="muted">Daily minutes recorded</p></div><span class="pill neutral">Minutes</span></div>
+          <div class="chart-wrap" id="chart"></div>
+          <div id="chart-summary" class="chart-caption"></div>
+        </article>
+        <article class="card">
+          <div class="card-heading"><div><span class="eyebrow dark">TIME ALLOCATION</span><h2>Subjects</h2><p class="muted">Where your time goes</p></div></div>
+          <div class="subject-list" id="subject-bars"></div>
+        </article>
+      </div>
+      <div class="bottom-grid">
+        <article class="card">
+          <div class="card-heading"><div><span class="eyebrow dark">NEXT UP</span><h2>Upcoming deadlines</h2></div><button class="text-button" data-nav="planner">All tasks →</button></div>
+          <div id="upcoming-list"></div>
+        </article>
+        <article class="card focus-card">
+          <div class="card-heading"><div><span class="eyebrow dark">FOCUS MODE</span><h2>Study timer</h2><p class="muted">Capture a distraction-free session.</p></div></div>
+          <div class="timer-display" id="timer-display" aria-label="Elapsed study time">00:00</div>
+          <div class="timer-actions"><button class="button primary" id="timer-toggle">Start</button><button class="button secondary" id="timer-reset">Reset</button><button class="button secondary" id="timer-save">Log time</button></div>
+          <p class="small muted">Timer remains available after a page refresh. Sessions are saved explicitly.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="planner" aria-labelledby="planner-title" hidden>
+      <div class="section-heading page-heading"><div><span class="eyebrow dark">PLAN YOUR WORK</span><h1 id="planner-title">Task planner</h1><p class="muted">Keep deadlines, priorities and estimated effort in one place.</p></div><a class="button secondary" href="/api/export?kind=tasks" download>↓ Export tasks</a></div>
+      <article class="card">
+        <div class="filters">
+          <label class="wide"><span>Search tasks</span><input type="search" id="search" placeholder="Search title, subject or notes"></label>
+          <label><span>Status</span><select id="filter"><option value="all">All tasks</option><option value="pending">Open</option><option value="done">Completed</option><option value="overdue">Overdue</option></select></label>
+          <label><span>Subject</span><select id="subject-filter"><option value="all">All subjects</option></select></label>
+          <label><span>Sort by</span><select id="sort"><option value="priority">Priority</option><option value="due">Due date</option><option value="recent">Recently added</option></select></label>
+        </div>
+        <div class="table-header"><span id="task-count">0 tasks</span><button class="text-button" id="clear-filters">Clear filters</button></div>
+        <div class="task-list" id="task-list"></div>
+      </article>
+    </section>
+
+    <section class="view" id="sessions" aria-labelledby="sessions-title" hidden>
+      <div class="section-heading page-heading"><div><span class="eyebrow dark">REFLECT ON YOUR EFFORT</span><h1 id="sessions-title">Study sessions</h1><p class="muted">Track deliberate practice, not just completed checkboxes.</p></div><a class="button secondary" href="/api/export?kind=sessions" download>↓ Export sessions</a></div>
+      <div class="stat-grid session-metrics">
+        <article class="stat-card"><p>Total sessions</p><strong id="session-total">—</strong><small>All recorded study</small></article>
+        <article class="stat-card"><p>Total time</p><strong id="session-time">—</strong><small>Across all dates</small></article>
+        <article class="stat-card"><p>Average session</p><strong id="session-average">—</strong><small>Minutes per session</small></article>
+      </div>
+      <article class="card">
+        <div class="card-heading"><div><h2>Activity log</h2><p class="muted">Most recent sessions first.</p></div><button class="text-button" id="log-session-list">+ Record a session</button></div>
+        <div class="filters session-filters"><label><span>Find subject</span><input type="search" id="session-search" placeholder="Data Science"></label></div>
+        <div id="session-list"></div>
+      </article>
+    </section>
+    <footer>StudyPulse • Local study planner • Your information stays in the SQLite database on this computer.</footer>
+  </main>
+
+  <dialog id="task-dialog" aria-labelledby="task-dialog-title">
+    <form id="task-form">
+      <div class="dialog-heading"><div><span class="eyebrow dark">TASK PLANNER</span><h2 id="task-dialog-title">Create task</h2></div><button class="icon-button" type="button" data-close="task-dialog" aria-label="Close">×</button></div>
+      <input type="hidden" id="task-id">
+      <label>Task name<input id="title" required maxlength="120" placeholder="Revise decision trees"></label>
+      <label>Subject<input id="subject" required maxlength="60" list="subject-options" placeholder="Data Science"></label>
+      <datalist id="subject-options"></datalist>
+      <div class="form-grid"><label>Due date<input id="due" type="date"></label><label>Priority<select id="priority"><option>Normal</option><option>High</option><option>Low</option></select></label></div>
+      <label>Estimated minutes<input id="estimate" type="number" min="1" max="720" value="30" required></label>
+      <label>Notes<textarea id="notes" rows="3" maxlength="1000" placeholder="Break this into specific steps…"></textarea></label>
+      <p class="field-error" id="task-error" role="alert"></p>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close="task-dialog">Cancel</button><button class="button primary" type="submit" id="save-task">Save task</button></div>
+    </form>
+  </dialog>
+  <dialog id="session-dialog" aria-labelledby="session-dialog-title">
+    <form id="session-form">
+      <div class="dialog-heading"><div><span class="eyebrow dark">STUDY LOG</span><h2 id="session-dialog-title">Log a study session</h2></div><button class="icon-button" type="button" data-close="session-dialog" aria-label="Close">×</button></div>
+      <label>Link to a task (optional)<select id="session-task"><option value="">No linked task</option></select></label>
+      <label>Subject<input id="session-subject" list="subject-options" required maxlength="60" placeholder="Data Science"></label>
+      <div class="form-grid"><label>Study date<input id="session-day" type="date" required></label><label>Minutes studied<input id="session-minutes" type="number" min="1" max="720" value="25" required></label></div>
+      <label>Notes<textarea id="session-notes" rows="3" maxlength="1000" placeholder="What did you learn?"></textarea></label>
+      <p class="field-error" id="session-error" role="alert"></p>
+      <div class="dialog-actions"><button class="button secondary" type="button" data-close="session-dialog">Cancel</button><button class="button primary" type="submit">Save session</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog"><div class="dialog-heading"><h2 id="confirm-title">Remove record?</h2></div><p id="confirm-text"></p><div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button class="button danger" value="delete">Remove</button></div></form>
+  </dialog>
+</body>
+</html>
