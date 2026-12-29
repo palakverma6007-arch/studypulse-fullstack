@@ -99,6 +99,21 @@ class StudyTests(LocalDB):
         self.assertEqual(row["subject"],"'@Test")
         self.assertEqual(row["notes"],"ordinary")
 
+    def test_workspace_backup_roundtrip_and_atomic_rejection(self):
+        task_id=server.add_task({"title":"Original","subject":"Math","done":True})
+        server.add_session({"task_id":task_id,"day":date.today().isoformat(),"minutes":42})
+        backup=server.export_workspace()
+        server.add_task({"title":"New","subject":"Other"})
+        bad=json.loads(json.dumps(backup))
+        bad["sessions"][0]["task_id"]=9999
+        with self.assertRaises(server.APIError):
+            server.restore_workspace({"confirm":"replace","backup":bad})
+        self.assertEqual(len(server.get_tasks()),2)
+        with self.assertRaises(server.APIError):
+            server.restore_workspace({"backup":backup})
+        server.restore_workspace({"confirm":"replace","backup":backup})
+        self.assertEqual(server.export_workspace(),backup)
+
     def test_demo_seed_is_sample_only_and_non_destructive(self):
         server.seed_demo()
         self.assertEqual(len(server.get_tasks()),8)
@@ -176,6 +191,18 @@ class HTTPTests(LocalDB):
         self.assertEqual(self.request("/api/tasks","POST",{"title":"T","subject":"S"},headers={"Origin":"https://example.invalid"})[0],403)
         self.assertEqual(self.request("/api/tasks",headers={"Host":"example.invalid"})[0],403)
         self.assertEqual(self.request("/api/tasks")[1],[])
+
+    def test_http_workspace_backup_restore(self):
+        self.request("/api/tasks","POST",{"title":"Backup","subject":"DSA"})
+        status,backup,headers=self.request("/api/backup")
+        self.assertEqual(status,200)
+        self.assertEqual(backup["version"],1)
+        self.assertIn("attachment",headers["Content-Disposition"])
+        self.request("/api/tasks","POST",{"title":"New record","subject":"DSA"})
+        self.assertEqual(self.request("/api/restore","POST",{"backup":backup})[0],400)
+        self.assertEqual(len(self.request("/api/tasks")[1]),2)
+        self.assertEqual(self.request("/api/restore","POST",{"confirm":"replace","backup":backup})[0],200)
+        self.assertEqual(len(self.request("/api/tasks")[1]),1)
 
     def test_http_download(self):
         self.request("/api/tasks","POST",{"title":"Review","subject":"DSA"})

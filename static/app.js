@@ -319,16 +319,39 @@ $("session-form").addEventListener("submit",async e=>{
     notice("Study session saved."); await refresh();
   }catch(error){$("session-error").textContent=error.message;}finally{button.disabled=false;}
 });
-function confirmRemove(path,title,description,message){
+function confirmAction(title,description,buttonLabel,handler){
   const modal=$("confirm-dialog");
   modal.returnValue="cancel"; $("confirm-title").textContent=title; $("confirm-text").textContent=description;
+  $("confirm-action").textContent=buttonLabel;
   modal.addEventListener("close",async()=>{
     if(modal.returnValue!=="delete")return;
-    try{await api(path,"DELETE");notice(message);await refresh();}
+    try{await handler();await refresh();}
     catch(error){setError(error.message);}
   },{once:true});
   modal.showModal();
 }
+function confirmRemove(path,title,description,message){
+  confirmAction(title,description,"Remove",async()=>{await api(path,"DELETE");notice(message);});
+}
+$("restore-button").addEventListener("click",()=>$("restore-file").click());
+$("restore-file").addEventListener("change",async ()=>{
+  const file=$("restore-file").files[0]; $("restore-file").value="";
+  if(!file)return;
+  try{
+    if(file.size>8*1024*1024)throw Error("Backup file must be smaller than 8 MB.");
+    const backup=JSON.parse(await file.text());
+    if(!backup||backup.version!==1||!Array.isArray(backup.tasks)||!Array.isArray(backup.sessions)){
+      throw Error("Choose a valid StudyPulse version 1 backup.");
+    }
+    confirmAction("Replace this workspace?",
+      "This restores "+backup.tasks.length+" tasks and "+backup.sessions.length+
+      " study sessions, replacing all current records. Download a backup first if you wish to keep the current workspace.",
+      "Replace workspace",async()=>{
+        const result=await api("/api/restore","POST",{confirm:"replace",backup});
+        notice("Restored "+result.restored_tasks+" tasks and "+result.restored_sessions+" sessions.");
+      });
+  }catch(error){setError(error instanceof SyntaxError?"Backup file is not valid JSON.":error.message);}
+});
 
 // Wall-clock timer, preserved across refreshes; no server requests until user logs it.
 let timer={elapsed:0, startedAt:null};

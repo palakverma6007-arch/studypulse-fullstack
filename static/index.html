@@ -99,6 +99,7 @@
         <div id="session-list"></div>
       </article>
     </section>
+    <section class="card workspace-data" aria-labelledby="workspace-data-title"><div><h2 id="workspace-data-title">Workspace backup</h2><p class="muted">Download a portable copy before clearing or moving your workspace.</p></div><div class="top-actions"><a class="button secondary" href="/api/backup" download>↓ Backup JSON</a><button class="button secondary" id="restore-button">Restore backup</button><input id="restore-file" type="file" accept="application/json,.json" hidden></div></section>
     <footer>StudyPulse • Local study planner • Your information stays in the SQLite database on this computer.</footer>
   </main>
 
@@ -128,7 +129,7 @@
     </form>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
-    <form method="dialog"><div class="dialog-heading"><h2 id="confirm-title">Remove record?</h2></div><p id="confirm-text"></p><div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button class="button danger" value="delete">Remove</button></div></form>
+    <form method="dialog"><div class="dialog-heading"><h2 id="confirm-title">Remove record?</h2></div><p id="confirm-text"></p><div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button class="button danger" id="confirm-action" value="delete">Remove</button></div></form>
   </dialog>
 </body>
 </html>

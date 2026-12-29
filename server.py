@@ -282,6 +282,72 @@ def build_csv(kind):
     return stream.getvalue().encode("utf-8-sig")
 
 
+
+def export_workspace():
+    """Consistent snapshot; task IDs are preserved for links on restore."""
+    with connect() as c:
+        c.execute("BEGIN")
+        tasks = [dict(r) for r in c.execute("SELECT * FROM task ORDER BY id")]
+        sessions = [dict(r) for r in c.execute("SELECT * FROM study_session ORDER BY id")]
+    return {"version": 1, "tasks": tasks, "sessions": sessions}
+
+
+def restore_workspace(data):
+    """Validate the whole backup before atomically replacing the workspace."""
+    if not isinstance(data, dict) or data.get("confirm") != "replace":
+        raise APIError("Restore requires explicit replacement confirmation.")
+    backup = data.get("backup")
+    if not isinstance(backup, dict) or backup.get("version") != 1:
+        raise APIError("Unsupported backup version.")
+    tasks, sessions = backup.get("tasks"), backup.get("sessions")
+    if not isinstance(tasks, list) or not isinstance(sessions, list) or len(tasks)>1000 or len(sessions)>5000:
+        raise APIError("Backup contains invalid lists or too many records.")
+    valid_tasks, valid_sessions, task_ids, session_ids = [], [], set(), set()
+    for task in tasks:
+        if not isinstance(task, dict):
+            raise APIError("Invalid task in backup.")
+        ident = _integer(task.get("id"), "Task ID", 1, 2**63-1)
+        if ident in task_ids:
+            raise APIError("Backup contains duplicate task IDs.")
+        if not isinstance(task.get("done"), int) or task["done"] not in (0, 1):
+            raise APIError("Invalid task completion status in backup.")
+        fields = _validate_task({**{k:v for k,v in task.items() if k!="id"}, "done": bool(task["done"])})
+        valid_tasks.append((ident, *(fields.get(k,0) for k in ("title","subject","due","priority","estimate","notes","done"))))
+        task_ids.add(ident)
+    for session in sessions:
+        if not isinstance(session, dict):
+            raise APIError("Invalid session in backup.")
+        if set(session)-{"id","task_id","subject","day","minutes","notes"}:
+            raise APIError("Unknown study session field.")
+        ident = _integer(session.get("id"), "Session ID", 1, 2**63-1)
+        if ident in session_ids:
+            raise APIError("Backup contains duplicate session IDs.")
+        task_id = session.get("task_id")
+        if task_id is not None:
+            _integer(task_id,"Linked task ID",1,2**63-1)
+            if task_id not in task_ids:
+                raise APIError("Backup contains a session with a missing linked task.")
+        day = _day(session.get("day"),"Study date",required=True)
+        if day > date.today().isoformat():
+            raise APIError("Backup contains a study session in the future.")
+        subject = _text(session,"subject",limit=60,required=True)
+        minutes = _integer(session.get("minutes"),"Minutes",1,720)
+        notes = _text(session,"notes",limit=1000)
+        valid_sessions.append((ident,task_id,subject,day,minutes,notes))
+        session_ids.add(ident)
+    with connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("DELETE FROM study_session")
+        c.execute("DELETE FROM task")
+        c.executemany("""
+            INSERT INTO task(id,title,subject,due,priority,estimate,notes,done) VALUES(?,?,?,?,?,?,?,?)
+        """,valid_tasks)
+        c.executemany("""
+            INSERT INTO study_session(id,task_id,subject,day,minutes,notes) VALUES(?,?,?,?,?,?)
+        """,valid_sessions)
+    return {"restored_tasks": len(valid_tasks), "restored_sessions": len(valid_sessions)}
+
+
 def seed_demo():
     """Populate only an empty demo database; sample data are entirely fictional."""
     with connect() as c:
@@ -341,15 +407,15 @@ class Handler(BaseHTTPRequestHandler):
         if writing and self.headers.get("Sec-Fetch-Site") == "cross-site":
             raise APIError("Cross-site writes are not allowed.", 403)
 
-    def read_json(self):
+    def read_json(self, max_body=MAX_BODY):
         if self.headers.get_content_type() != "application/json":
             raise APIError("Use application/json for requests.", 415)
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise APIError("Invalid content length.") from None
-        if not 1 <= length <= MAX_BODY:
-            raise APIError("Body must contain 1–16384 bytes.", 413)
+        if not 1 <= length <= max_body:
+            raise APIError(f"Body must contain 1–{max_body} bytes.", 413)
         try:
             value = json.loads(self.rfile.read(length))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -380,6 +446,10 @@ class Handler(BaseHTTPRequestHandler):
                     if raw not in ("7", "14", "30"):
                         raise APIError("Dashboard range must be 7, 14 or 30 days.")
                     return self.respond(dashboard(int(raw)))
+                if path == "/api/backup":
+                    body = json.dumps(export_workspace(), ensure_ascii=False).encode("utf-8")
+                    return self.send_bytes(body, "application/json; charset=utf-8",
+                                           Content_Disposition="attachment; filename=studypulse_backup.json")
                 if path == "/api/export":
                     kind = query.get("kind", ["tasks"])[0]
                     return self.send_bytes(build_csv(kind), "text/csv; charset=utf-8",
@@ -389,6 +459,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond({"id": add_task(self.read_json())}, 201)
                 if path == "/api/sessions":
                     return self.respond({"id": add_session(self.read_json())}, 201)
+                if path == "/api/restore":
+                    return self.respond(restore_workspace(self.read_json(8 * 1024 * 1024)))
             elif method in ("PATCH", "DELETE"):
                 match = re.fullmatch(r"/api/(tasks|sessions)/(\d+)", path)
                 if not match:
