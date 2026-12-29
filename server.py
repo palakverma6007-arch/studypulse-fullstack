@@ -1,23 +1,25 @@
 """Local educational prototype: browser frontend + JSON API + SQLite."""
-import json, sqlite3, os
+import json, sqlite3, os, csv, io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 DB=os.environ.get("STUDYPULSE_DB",str(Path(__file__).with_name("tasks.db")))
 def connect():
     c=sqlite3.connect(DB);c.row_factory=sqlite3.Row
-    c.execute("CREATE TABLE IF NOT EXISTS task(id INTEGER PRIMARY KEY, title TEXT NOT NULL, subject TEXT NOT NULL, due TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)")
+    c.execute("CREATE TABLE IF NOT EXISTS task(id INTEGER PRIMARY KEY, title TEXT NOT NULL, subject TEXT NOT NULL, due TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, priority TEXT NOT NULL DEFAULT 'Normal')")
+    if "priority" not in [r[1] for r in c.execute("PRAGMA table_info(task)")]: c.execute("ALTER TABLE task ADD COLUMN priority TEXT NOT NULL DEFAULT 'Normal'");c.commit()
     return c
 def get_tasks():
-    with connect() as c:return [dict(x) for x in c.execute("SELECT * FROM task ORDER BY done,due,id")]
+    with connect() as c:return [dict(x) for x in c.execute("SELECT * FROM task ORDER BY done, CASE priority WHEN 'High' THEN 0 WHEN 'Normal' THEN 1 ELSE 2 END, due,id")]
 def add_task(data):
-    title=str(data.get("title","")).strip();subject=str(data.get("subject","")).strip();due=str(data.get("due","")).strip()
+    title=str(data.get("title","")).strip();subject=str(data.get("subject","")).strip();due=str(data.get("due","")).strip();priority=str(data.get("priority","Normal"))
+    if priority not in {"High","Normal","Low"}:raise ValueError("Invalid priority")
     if not title or not subject or len(title)>120 or len(subject)>60 or len(due)>10:raise ValueError("Enter a task and subject (within size limits).")
     if due:
         from datetime import date
         date.fromisoformat(due)
     with connect() as c:
-        cur=c.execute("INSERT INTO task(title,subject,due) VALUES(?,?,?)",(title,subject,due));return cur.lastrowid
+        cur=c.execute("INSERT INTO task(title,subject,due,priority) VALUES(?,?,?,?)",(title,subject,due,priority));return cur.lastrowid
 def finish_task(task_id,done):
     with connect() as c:return c.execute("UPDATE task SET done=? WHERE id=?",(int(bool(done)),int(task_id))).rowcount
 def remove_task(task_id):
@@ -28,6 +30,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlparse(self.path).path
         if path=="/api/tasks":return self.respond(get_tasks())
+        if path=="/api/export":
+            stream=io.StringIO();writer=csv.DictWriter(stream,fieldnames=["id","title","subject","due","done","priority"]);writer.writeheader();writer.writerows(get_tasks())
+            body=stream.getvalue().encode();self.send_response(200);self.send_header("Content-Type","text/csv; charset=utf-8");self.send_header("Content-Disposition","attachment; filename=studypulse_tasks.csv");self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body);return
         if path=="/":
             body=(Path(__file__).parent/"static/index.html").read_bytes();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
         else:self.respond({"error":"Not found"},404)

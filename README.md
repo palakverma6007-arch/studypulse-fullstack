@@ -1,13 +1,15 @@
-# StudyPulse — full-stack starter
-Python standard-library HTTP server, SQLite, HTML/CSS/JS. Run `python server.py` and visit http://127.0.0.1:8000. Run `python -m unittest -v` for tests. No credentials needed.
+# StudyPulse — student task and study analytics prototype
+AI-assisted educational project, not student-authored work unless actual student contributions are separately recorded. Obtain mentor approval before using for assessment.
 
-Frontend submits JSON to POST /api/tasks; GET retrieves records; PATCH toggles completion; DELETE removes a task. SQL uses bound parameters. Data stays local. This is not a deployed multi-user app or production system.
+## Features
+Responsive browser frontend and SQLite-backed Python API for creating, completing and deleting tasks, priority ordering, subject/search filters, overdue filtering, progress tracking and CSV export. All data stays local. No login or actual student data is needed. Not a production multi-user system.
 
-## Your authentic extension work
-1. Add priority and a filter for overdue tasks. Introduce a migration safely.
-2. Add search by subject and due date.
-3. Create weekly completion chart and CSV export.
-4. Add validation for invalid dates and useful error states.
-5. Write regression tests for each feature; demo and explain your changes.
+## Run
+`python server.py`, then open http://127.0.0.1:8000. Python standard library only. Run `python -m unittest -v`. Use a separate sample database for demonstration.
 
-Commit only real completed changes. Maintain a contribution log. This is an AI-assisted starting point; do not claim independent authorship of starter code.
+## Architecture
+Browser form -> fetch JSON -> Python HTTP handlers -> parameterized SQLite operations -> returned JSON -> DOM render. GET, POST, PATCH and DELETE cover task functionality; GET /api/export exports the current records.
+## Demo
+Add sample tasks, mark a task done, filter pending, demonstrate priority order and export CSV. Explain why SQLite is enough for a local prototype, how bound parameters protect the query, why server validation is necessary, and why authentication is not present.
+## Scope and attribution
+Implementation and tests were generated with AI assistance. The account holder should review the code, verify the actual demo and disclose assistance accurately. No claim is made about any internship, publication or incubation submission.
