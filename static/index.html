@@ -79,7 +79,18 @@
 
     <section class="view" id="planner" aria-labelledby="planner-title" hidden>
       <div class="section-heading page-heading"><div><span class="eyebrow dark">PLAN YOUR WORK</span><h1 id="planner-title">Task planner</h1><p class="muted">Keep deadlines, priorities and estimated effort in one place.</p></div><a class="button secondary" href="/api/export?kind=tasks" download>↓ Export tasks</a></div>
-      <article class="card">
+      <div class="planner-switch" role="group" aria-label="Task planner view">
+        <button class="button secondary planner-mode active" data-mode="list" aria-pressed="true">☷ List view</button>
+        <button class="button secondary planner-mode" data-mode="board" aria-pressed="false">▦ Week board</button>
+      </div>
+      <article class="card" id="planner-board" hidden>
+        <div class="card-heading board-heading"><div><span class="eyebrow dark">WEEKLY WORKLOAD</span><h2>Schedule board</h2><p class="muted">Review estimated effort day by day. Click a task to change its date.</p></div>
+          <div class="top-actions"><button class="button secondary" id="week-prev" aria-label="Previous week">←</button><button class="button secondary" id="week-today">This week</button><button class="button secondary" id="week-next" aria-label="Next week">→</button></div></div>
+        <p class="board-period" id="week-label" aria-live="polite"></p>
+        <div id="week-board" class="week-board"></div>
+        <div class="backlog"><h3>Undated backlog</h3><p class="muted">Open tasks without a deadline. Click a task to schedule it.</p><div class="backlog-tasks" id="backlog-tasks"></div></div>
+      </article>
+      <article class="card" id="planner-list">
         <div class="filters">
           <label class="wide"><span>Search tasks</span><input type="search" id="search" placeholder="Search title, subject or notes"></label>
           <label><span>Status</span><select id="filter"><option value="all">All tasks</option><option value="pending">Open</option><option value="done">Completed</option><option value="overdue">Overdue</option></select></label>

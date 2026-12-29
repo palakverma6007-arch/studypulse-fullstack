@@ -2,7 +2,7 @@
 
 // Data from the API is always rendered as text or DOM attributes, never HTML.
 const $ = id => document.getElementById(id);
-const state = { tasks: [], sessions: [], dashboard: null, view: "dashboard", loadId: 0 };
+const state = { tasks: [], sessions: [], dashboard: null, view: "dashboard", loadId: 0, plannerMode: "list", weekOffset: 0 };
 const priorities = { High: 0, Normal: 1, Low: 2 };
 
 function element(tag, className, text) {
@@ -95,7 +95,7 @@ function renderAll() {
   $("subject-filter").value = [...$("subject-filter").options].some(o => o.value === prev) ? prev : "all";
   $("nav-pending").textContent = state.dashboard.pending_tasks;
   $("today-label").textContent = dateLabel(today());
-  renderDashboard(); renderTasks(); renderSessions();
+  renderDashboard(); renderTasks(); renderSessions(); renderWeek();
 }
 function renderDashboard() {
   const d = state.dashboard;
@@ -241,6 +241,56 @@ function renderSessions() {
     list.append(row);
   }
 }
+function isoDay(date) {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+}
+function setPlannerMode(mode){
+  state.plannerMode=mode;
+  $("planner-board").hidden=mode!=="board"; $("planner-list").hidden=mode!=="list";
+  document.querySelectorAll("[data-mode]").forEach(button=>{
+    const active=button.dataset.mode===mode;
+    button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
+  });
+  if(mode==="board")renderWeek();
+}
+function weekTask(task){
+  const item=element("button","week-task "+task.priority+(task.done?" done":""));
+  item.type="button";
+  item.setAttribute("aria-label","Edit scheduled task "+task.title);
+  item.append(element("strong","",task.title),element("small","",task.subject+" · "+formatTime(task.estimate)));
+  item.addEventListener("click",()=>openTask(task));return item;
+}
+function renderWeek(){
+  const first=readDay(today());
+  first.setDate(first.getDate()-((first.getDay()+6)%7)+state.weekOffset*7);
+  const last=new Date(first);last.setDate(first.getDate()+6);
+  $("week-label").textContent=formatDate(isoDay(first))+" – "+formatDate(isoDay(last));
+  const board=$("week-board");board.replaceChildren();
+  for(let offset=0;offset<7;offset++){
+    const day=new Date(first);day.setDate(first.getDate()+offset);
+    const value=isoDay(day);
+    const tasks=state.tasks.filter(task=>task.due===value);
+    const lane=element("section","week-day"+(value===today()?" today":""));
+    lane.setAttribute("aria-label",dateLabel(value));
+    const header=element("div","week-day-header");
+    const dayNumber=element("div");
+    dayNumber.append(element("span","week-day-label",new Intl.DateTimeFormat("en",{weekday:"short"}).format(day)),
+      element("strong","",day.getDate()));
+    header.append(dayNumber,element("span","week-day-load",formatTime(tasks.filter(t=>!t.done).reduce((sum,t)=>sum+t.estimate,0))));
+    lane.append(header);
+    for(const task of tasks)lane.append(weekTask(task));
+    lane.append(action("+ Task","Add task on "+formatDate(value),()=>openTask(undefined,value),"week-add"));
+    board.append(lane);
+  }
+  const backlog=$("backlog-tasks");backlog.replaceChildren();
+  const undated=state.tasks.filter(t=>!t.due&&!t.done);
+  if(!undated.length)backlog.append(element("p","muted","No undated tasks."));
+  else for(const task of undated)backlog.append(weekTask(task));
+}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>setPlannerMode(b.dataset.mode)));
+$("week-prev").addEventListener("click",()=>{state.weekOffset--;renderWeek();});
+$("week-next").addEventListener("click",()=>{state.weekOffset++;renderWeek();});
+$("week-today").addEventListener("click",()=>{state.weekOffset=0;renderWeek();});
 const views={dashboard:"Overview",planner:"Task planner",sessions:"Study sessions"};
 function navigate(view) {
   if(!Object.hasOwn(views,view)) return;
@@ -268,13 +318,13 @@ $("goal-form").addEventListener("submit",async e=>{
   }catch(error){setError(error.message);}finally{button.disabled=false;}
 });
 $("clear-filters").addEventListener("click",()=>{$("search").value="";$("filter").value="all";$("subject-filter").value="all";$("sort").value="priority";renderTasks();});
-function openTask(task) {
+function openTask(task, initialDue="") {
   $("task-form").reset();
   $("task-error").textContent="";
   $("task-id").value=task?.id||"";
   $("title").value=task?.title||"";
   $("subject").value=task?.subject||"";
-  $("due").value=task?.due||"";
+  $("due").value=task?.due||initialDue;
   $("priority").value=task?.priority||"Normal";
   $("estimate").value=task?.estimate||30;
   $("notes").value=task?.notes||"";
