@@ -342,9 +342,9 @@ function persistTimer(){try{localStorage.setItem("studypulse.timer.v2",JSON.stri
 function updateTimer(){
   const s=timerSeconds(), h=Math.floor(s/3600), m=Math.floor(s/60)%60, pad=n=>String(n).padStart(2,"0");
   $("timer-display").textContent=(h?pad(h)+":":"")+pad(m)+":"+pad(s%60);
-  $("timer-toggle").textContent=timer.startedAt===null?(s?"Resume":"Start"):"Pause";
+  $("timer-toggle").textContent=timer.startedAt===null?(timer.elapsed>0?"Resume":"Start"):"Pause";
   $("timer-save").disabled=s<60;
-  $("timer-reset").disabled=s===0&&timer.startedAt===null;
+  $("timer-reset").disabled=timer.elapsed===0&&timer.startedAt===null;
 }
 function resetTimer(){timer={elapsed:0,startedAt:null};persistTimer();updateTimer();}
 $("timer-toggle").addEventListener("click",()=>{
