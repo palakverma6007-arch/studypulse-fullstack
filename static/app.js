@@ -112,6 +112,11 @@ function renderDashboard() {
   $("overdue-metric").textContent = d.overdue_tasks;
   $("time-metric").textContent = formatTime(d.range_minutes);
   $("streak-metric").textContent = d.streak_days + " day activity streak";
+  $("goal-status").textContent = formatTime(d.weekly_minutes)+" / "+formatTime(d.weekly_goal_minutes);
+  $("goal-percent").textContent = Math.round(d.weekly_minutes*100/d.weekly_goal_minutes)+"%";
+  $("goal-progress").max=d.weekly_goal_minutes;
+  $("goal-progress").value=Math.min(d.weekly_minutes,d.weekly_goal_minutes);
+  if(document.activeElement!==$("goal-minutes")) $("goal-minutes").value=d.weekly_goal_minutes;
   renderChart(d.daily);
   const active = d.daily.filter(x=>x.minutes>0).length;
   $("chart-summary").textContent = formatTime(d.range_minutes) + " across " + active + " active " + (active===1 ? "day" : "days") + " in this period.";
@@ -255,6 +260,13 @@ document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",
 ["search","session-search"].forEach(id=>$(id).addEventListener("input",id==="search"?renderTasks:renderSessions));
 ["filter","subject-filter","sort"].forEach(id=>$(id).addEventListener("change",renderTasks));
 $("range").addEventListener("change",refresh);
+$("goal-form").addEventListener("submit",async e=>{
+  e.preventDefault();const button=e.submitter;button.disabled=true;
+  try{
+    await api("/api/settings","PATCH",{weekly_goal_minutes:Number($("goal-minutes").value)});
+    notice("Weekly study goal updated.");await refresh();
+  }catch(error){setError(error.message);}finally{button.disabled=false;}
+});
 $("clear-filters").addEventListener("click",()=>{$("search").value="";$("filter").value="all";$("subject-filter").value="all";$("sort").value="priority";renderTasks();});
 function openTask(task) {
   $("task-form").reset();

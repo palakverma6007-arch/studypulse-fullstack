@@ -73,6 +73,12 @@ def connect():
                     notes TEXT NOT NULL DEFAULT ''
                 )
             """)
+            c.execute("""
+                CREATE TABLE IF NOT EXISTS workspace_settings (
+                    key TEXT PRIMARY KEY,
+                    value INTEGER NOT NULL
+                )
+            """)
             c.execute("CREATE INDEX IF NOT EXISTS session_day_idx ON study_session(day)")
             c.execute("CREATE INDEX IF NOT EXISTS task_due_idx ON task(done, due)")
             c.commit()
@@ -215,6 +221,23 @@ def remove_session(session_id):
         return c.execute("DELETE FROM study_session WHERE id=?", (session_id,)).rowcount
 
 
+def get_goal(c):
+    row = c.execute("SELECT value FROM workspace_settings WHERE key='weekly_goal_minutes'").fetchone()
+    return row[0] if row else 300
+
+
+def update_goal(data):
+    if not isinstance(data,dict) or set(data)!={"weekly_goal_minutes"}:
+        raise APIError("Provide weekly_goal_minutes.")
+    goal = _integer(data["weekly_goal_minutes"], "Weekly goal", 15, 5040)
+    with connect() as c:
+        c.execute("""
+            INSERT INTO workspace_settings(key,value) VALUES('weekly_goal_minutes',?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value
+        """,(goal,))
+    return {"weekly_goal_minutes":goal}
+
+
 def dashboard(days=7, today=None):
     if days not in (7, 14, 30):
         raise APIError("Dashboard range must be 7, 14 or 30 days.")
@@ -226,6 +249,7 @@ def dashboard(days=7, today=None):
             SELECT subject, day, minutes FROM study_session WHERE day BETWEEN ? AND ?
         """, (start.isoformat(), today.isoformat()))]
         all_minutes = c.execute("SELECT COALESCE(SUM(minutes),0) FROM study_session").fetchone()[0]
+        goal_minutes = get_goal(c)
 
     completed = sum(t["done"] for t in task_rows)
     pending = [t for t in task_rows if not t["done"]]
@@ -252,6 +276,8 @@ def dashboard(days=7, today=None):
         "planned_minutes": sum(t["estimate"] for t in pending),
         "range_minutes": sum(daily.values()), "all_minutes": all_minutes,
         "streak_days": current_streak,
+        "weekly_goal_minutes": goal_minutes,
+        "weekly_minutes": sum(list(daily.values())[-7:]),
         "daily": [{"date": d, "minutes": m} for d,m in daily.items()],
         "subjects": [{"subject": s, "minutes": m} for s,m in sorted(subjects.items(), key=lambda item: (-item[1], item[0]))],
         "upcoming": upcoming,
@@ -289,7 +315,8 @@ def export_workspace():
         c.execute("BEGIN")
         tasks = [dict(r) for r in c.execute("SELECT * FROM task ORDER BY id")]
         sessions = [dict(r) for r in c.execute("SELECT * FROM study_session ORDER BY id")]
-    return {"version": 1, "tasks": tasks, "sessions": sessions}
+        goal = get_goal(c)
+    return {"version": 1, "tasks": tasks, "sessions": sessions, "settings": {"weekly_goal_minutes":goal}}
 
 
 def restore_workspace(data):
@@ -302,6 +329,10 @@ def restore_workspace(data):
     tasks, sessions = backup.get("tasks"), backup.get("sessions")
     if not isinstance(tasks, list) or not isinstance(sessions, list) or len(tasks)>1000 or len(sessions)>5000:
         raise APIError("Backup contains invalid lists or too many records.")
+    settings = backup.get("settings", {"weekly_goal_minutes": 300})
+    if not isinstance(settings,dict) or set(settings)!={"weekly_goal_minutes"}:
+        raise APIError("Invalid backup settings.")
+    goal = _integer(settings["weekly_goal_minutes"],"Weekly goal",15,5040)
     valid_tasks, valid_sessions, task_ids, session_ids = [], [], set(), set()
     for task in tasks:
         if not isinstance(task, dict):
@@ -339,6 +370,10 @@ def restore_workspace(data):
         c.execute("BEGIN IMMEDIATE")
         c.execute("DELETE FROM study_session")
         c.execute("DELETE FROM task")
+        c.execute("""
+            INSERT INTO workspace_settings(key,value) VALUES('weekly_goal_minutes',?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value
+        """,(goal,))
         c.executemany("""
             INSERT INTO task(id,title,subject,due,priority,estimate,notes,done) VALUES(?,?,?,?,?,?,?,?)
         """,valid_tasks)
@@ -462,6 +497,8 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/restore":
                     return self.respond(restore_workspace(self.read_json(8 * 1024 * 1024)))
             elif method in ("PATCH", "DELETE"):
+                if method == "PATCH" and path == "/api/settings":
+                    return self.respond(update_goal(self.read_json()))
                 match = re.fullmatch(r"/api/(tasks|sessions)/(\d+)", path)
                 if not match:
                     raise APIError("Not found.", 404)

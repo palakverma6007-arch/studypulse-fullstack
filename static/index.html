@@ -68,6 +68,11 @@
           <div class="timer-display" id="timer-display" aria-label="Elapsed study time">00:00</div>
           <div class="timer-actions"><button class="button primary" id="timer-toggle">Start</button><button class="button secondary" id="timer-reset">Reset</button><button class="button secondary" id="timer-save">Log time</button></div>
           <p class="small muted">Timer remains available after a page refresh. Sessions are saved explicitly.</p>
+          <div class="goal-panel">
+            <div class="goal-heading"><div><span class="eyebrow dark">7-DAY STUDY GOAL</span><h3 id="goal-status">—</h3></div><span class="pill neutral" id="goal-percent">0%</span></div>
+            <progress id="goal-progress" max="300" value="0" aria-label="Weekly study goal progress"></progress>
+            <form id="goal-form"><label for="goal-minutes">Target minutes<input id="goal-minutes" type="number" min="15" max="5040" value="300" required></label><button class="button secondary" type="submit">Set target</button></form>
+          </div>
         </article>
       </div>
     </section>

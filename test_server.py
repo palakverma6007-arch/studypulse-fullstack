@@ -99,6 +99,20 @@ class StudyTests(LocalDB):
         self.assertEqual(row["subject"],"'@Test")
         self.assertEqual(row["notes"],"ordinary")
 
+    def test_weekly_goal_and_rolling_period(self):
+        today=date.today()
+        server.update_goal({"weekly_goal_minutes":120})
+        server.add_session({"subject":"Math","day":today.isoformat(),"minutes":45})
+        server.add_session({"subject":"Math","day":(today-timedelta(days=8)).isoformat(),"minutes":30})
+        dash=server.dashboard(14,today)
+        self.assertEqual((dash["weekly_minutes"],dash["range_minutes"],dash["weekly_goal_minutes"]),(45,75,120))
+        with self.assertRaises(server.APIError):
+            server.update_goal({"weekly_goal_minutes":2})
+        backup=server.export_workspace()
+        server.update_goal({"weekly_goal_minutes":300})
+        server.restore_workspace({"confirm":"replace","backup":backup})
+        self.assertEqual(server.dashboard(7,today)["weekly_goal_minutes"],120)
+
     def test_workspace_backup_roundtrip_and_atomic_rejection(self):
         task_id=server.add_task({"title":"Original","subject":"Math","done":True})
         server.add_session({"task_id":task_id,"day":date.today().isoformat(),"minutes":42})
@@ -185,6 +199,8 @@ class HTTPTests(LocalDB):
         self.assertEqual(self.request("/api/sessions","POST",{"subject":"Math","day":"2025-02-30","minutes":10})[0],400)
         self.assertEqual(self.request("/api/sessions","POST",{"subject":"Math","day":(date.today()+timedelta(days=1)).isoformat(),"minutes":10})[0],400)
         self.assertEqual(self.request("/api/dashboard?days=-1")[0],400)
+        self.assertEqual(self.request("/api/settings","PATCH",{"weekly_goal_minutes":70})[1]["weekly_goal_minutes"],70)
+        self.assertEqual(self.request("/api/settings","PATCH",{"weekly_goal_minutes":True})[0],400)
         self.assertEqual(self.request("/api/tasks","POST",raw=b"x",headers={"Content-Type":"text/plain"})[0],415)
         self.assertEqual(self.request("/api/tasks","POST",raw=b"{",headers={"Content-Type":"application/json"})[0],400)
         self.assertEqual(self.request("/api/tasks","POST",raw=b"x"*17000,headers={"Content-Type":"application/json"})[0],413)

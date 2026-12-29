@@ -153,3 +153,5 @@ dialog form{padding:23px;display:grid;gap:13px}
 
 .workspace-data{margin-top:20px;display:flex;justify-content:space-between;align-items:center;gap:16px}
 @media(max-width:610px){.workspace-data{align-items:stretch;flex-direction:column}}
+
+.goal-panel{border-top:1px solid var(--border);padding-top:18px;margin-top:20px}.goal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.goal-panel h3{font-size:16px;margin:5px 0 11px;letter-spacing:-.4px}.goal-panel form{display:flex;gap:9px;align-items:end;margin-top:12px}.goal-panel form label{flex:1}.goal-panel form input{width:100%;min-width:70px}
